@@ -13,7 +13,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install Pillow==12.3.0
+      - run: pip install Pillow==12.3.0 fonttools==4.69.1
       - run: python scripts/render_profile.py
         env:
           GH_TOKEN: ${{ github.token }}
@@ -21,7 +21,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add contrib-heatmap.svg khsos-ascii.svg stats.svg
+          git add assets
           if ! git diff --cached --quiet; then
             git commit -m 'chore: refresh profile artwork'
             git push
