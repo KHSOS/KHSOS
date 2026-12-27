@@ -23,9 +23,9 @@ INTRO = ['OCI와 Kubernetes를 다루고,', '장애가 나면 원인을 찾습�
 
 THEMES = {
     'dark': dict(ink='#e6edf3', soft='#9198a1', line='#30363d', panel='#151b23', bg='#0d1117', teal='#2dcccd', prompt='#39d353',
-                 bad='#ff7b72', badbg='#2b1618', ramp=['#1b222b', '#0e5a2d', '#0d7f3b', '#26a641', '#39d353']),
+                 ramp=['#1b222b', '#0e5a2d', '#0d7f3b', '#26a641', '#39d353']),
     'light': dict(ink='#1f2328', soft='#59636e', line='#d1d9e0', panel='#f6f8fa', bg='#ffffff', teal='#0e8a8b', prompt='#1a7f37',
-                  bad='#cf222e', badbg='#ffebe9', ramp=['#e9edf1', '#9be9a8', '#40c463', '#30a14e', '#216e39']),
+                  ramp=['#e9edf1', '#9be9a8', '#40c463', '#30a14e', '#216e39']),
 }
 
 STYLE = '''
@@ -38,7 +38,7 @@ STYLE = '''
 @keyframes cell{from{opacity:.12}}
 @keyframes draw{from{stroke-dashoffset:1}}
 '''
-REDUCED = '@media (prefers-reduced-motion:reduce){*{animation:none!important}.packets{display:none}}'
+REDUCED = '@media (prefers-reduced-motion:reduce){*{animation:none!important}}'
 
 
 class Face:
@@ -343,85 +343,90 @@ def rhythm_panel(data, theme, narrow):
     return svg
 
 
-def incident_panel(data, theme, narrow):
-    """A 14 second loop: one pod stops answering, is found, taken out of rotation, and returns."""
-    svg = Svg(440 if narrow else 880, 640 if narrow else 440, theme,
-              '요청이 로드 밸런서와 Kubernetes 서비스를 지나 파드 세 개로 가는 그림. 파드 하나가 멈추면 찾아서 빼고 복구한다.')
+def streaks_panel(data, theme, narrow):
+    """A git graph of real days: every run of consecutive days leaves the main line as a branch."""
+    width = 440 if narrow else 880
+    svg = Svg(width, 0, theme, f'연속으로 기여한 기간과 이정표. 가장 긴 연속 기여는 {data.longest}일')
     t, green = svg.t, svg.t['ramp'][3]
-    svg.prompt(0, './trace.sh')
-    svg.text(0, 64, '끊긴 요청은 경로를 따라가며 찾습니다', 22 if narrow else 26, face='bold')
-    if narrow:
-        size = (118, 46)
-        nodes = {'user': (220, 124), 'lb': (220, 220), 'svc': (220, 344),
-                 'a': (76, 458), 'b': (220, 458), 'c': (364, 458)}
-        oci, k8s = (0, 172, 440, 346), (10, 292, 420, 214)
-        bar = 560
-    else:
-        size = (138, 52)
-        nodes = {'user': (70, 226), 'lb': (292, 226), 'svc': (520, 226),
-                 'a': (775, 146), 'b': (775, 226), 'c': (775, 306)}
-        oci, k8s = (196, 92, 684, 272), (424, 104, 444, 248)
-        bar = 396
-    labels = {'user': '사용자', 'lb': '로드 밸런서', 'svc': '서비스', 'a': '파드 1', 'b': '파드 2', 'c': '파드 3'}
-    for (x, y, w, h), name in ((oci, 'OCI'), (k8s, 'Kubernetes')):
-        svg.add(f'<rect x="{x + .5}" y="{y + .5}" width="{w - 1}" height="{h - 1}" rx="12" fill="none" '
-                f'stroke="{t["line"]}"/>')
-        svg.text(x + 14, y + 24, name, 14, 'soft', 'mono')
+    svg.prompt(0, './streaks.sh')
+    svg.text(0, 64, '이어서 작업한 날은 가지가 됩니다', 22 if narrow else 26, face='bold')
 
-    def route(a, z):
-        (x1, y1), (x2, y2) = nodes[a], nodes[z]
-        if narrow:
-            y1, y2 = y1 + size[1] / 2, y2 - size[1] / 2
-            mid = (y1 + y2) / 2
-            return f'M{x1} {y1}C{x1} {mid} {x2} {mid} {x2} {y2}'
-        x1, x2 = x1 + size[0] / 2, x2 - size[0] / 2
-        mid = (x1 + x2) / 2
-        return f'M{x1} {y1}C{mid} {y1} {mid} {y2} {x2} {y2}'
+    days = data.since
+    step = (width - 24) / max(len(days) - 1, 1)
+    at = lambda i: 12 + i * step
+    rise = 104 if narrow else 150
+    main = 64 + 62 + rise
+    dot = max(1.3, min(5.5, step * .42))
+    svg.add(f'<path d="M0 {main}H{width}" stroke="{t["line"]}" stroke-width="3" stroke-linecap="round"/>')
 
-    routes = [('user', 'lb'), ('lb', 'svc'), ('svc', 'a'), ('svc', 'b'), ('svc', 'c')]
-    for a, z in routes:
-        svg.add(f'<path class="{"cut" if z == "b" else "wire"}" d="{route(a, z)}" fill="none" stroke="{t["line"]}" stroke-width="2"/>')
-    svg.add('<g class="packets">')
-    for i, (a, z) in enumerate(routes):
-        group = {'b': 'tob'}.get(z, '')
-        for k in range(2):
-            svg.add(f'<circle class="{group}" r="4.5" fill="{green}"><animateMotion dur="1.75s" begin="{-k * .875 - i * .2:.3f}s" '
-                    f'repeatCount="indefinite" path="{route(a, z)}"/></circle>')
-    svg.add('</g>')
-    w, h = size
-    for key, (x, y) in nodes.items():
-        svg.add(f'<rect class="{"podb" if key == "b" else ""}" x="{x - w / 2}" y="{y - h / 2}" width="{w}" height="{h}" '
-                f'rx="10" fill="{t["panel"]}" stroke="{green if key in "abc" else t["line"]}" stroke-width="1.5"/>')
-        if key == 'b':
-            for cls, label, fill in (('okb', labels[key], 'ink'), ('badb', '응답 없음', 'bad')):
-                svg.add(f'<g class="{cls}">')
-                svg.text(x, y + 6, label, 17, fill, anchor='middle')
-                svg.add('</g>')
-        else:
-            svg.text(x, y + 6, labels[key], 17, anchor='middle')
+    runs, start = [], None
+    for i, day in enumerate(days + [None]):
+        if day and day.count:
+            start = i if start is None else start
+        elif start is not None:
+            runs.append((start, i - 1))
+            start = None
+    dots = []
+    labelled = False
+    for first, last in runs:
+        length = last - first + 1
+        lift = 0 if length < 2 else 16 + (rise - 16) * (length / max(data.longest, 2))
+        y = main - lift
+        if lift:
+            x0, x1, a, b = at(first - .9), at(last + .9), at(first), at(last)
+            svg.add(f'<path class="draw" pathLength="1" stroke-dasharray="1" style="animation-delay:{x0 / width * 1.2:.2f}s" '
+                    f'd="M{x0:.1f} {main}C{a:.1f} {main} {x0:.1f} {y:.1f} {a:.1f} {y:.1f}H{b:.1f}'
+                    f'C{x1:.1f} {y:.1f} {b:.1f} {main} {x1:.1f} {main}" fill="none" stroke="{green}" stroke-width="2.5"/>')
+        for i in range(first, last + 1):
+            dots.append((at(i), y, days[i]))
+        if length == data.longest and length > 1 and not labelled:
+            labelled = True
+            label = f'{length}일 연속'
+            half = FACES['bold'].width(label, 20) / 2
+            svg.text(min(max((at(first) + at(last)) / 2, half), width - half), y - 16, label, 20, face='bold', anchor='middle')
+    where = {}
+    for x, y, day in dots:
+        where[day.date] = x, y
+        svg.add(f'<circle class="cell" style="animation-delay:{.3 + x / width * 1.2:.2f}s" cx="{x:.1f}" cy="{y:.1f}" '
+                f'r="{dot:.1f}" fill="{t["ramp"][max(day.level, 1)]}" stroke="{t["bg"]}" stroke-width="{min(1.5, dot * .3):.1f}"/>')
 
-    phases = [('정상', 0, 22), ('감지', 22, 42), ('격리', 42, 70), ('복구', 70, 100)]
-    for i, (label, start, end) in enumerate(phases):
-        x, x2 = start / 100 * svg.w, end / 100 * svg.w - 6
-        svg.rect(x, bar, x2 - x, 4, t['line'], 2)
-        color = t['bad'] if i == 1 else green
-        svg.add(f'<rect class="p{i}" x="{x:.1f}" y="{bar}" width="{x2 - x:.1f}" height="4" rx="2" fill="{color}"/>')
-        svg.text(x, bar + 28, label, 17)
-        svg.css += (f'.p{i}{{transform-origin:{x:.1f}px 0;animation:p{i} 14s linear infinite}}@keyframes p{i}{{'
-                    f'0%,{start}%{{transform:scaleX(0)}}{end}%,100%{{transform:scaleX(1)}}}}')
-    svg.css += f'''
-.badb{{opacity:0;animation:bad 14s step-end infinite}}.okb{{animation:ok 14s step-end infinite}}
-.podb{{animation:pod 14s step-end infinite}}.cut{{animation:cut 14s step-end infinite}}.tob{{animation:tob 14s step-end infinite}}
-@keyframes bad{{0%{{opacity:0}}22%{{opacity:1}}70%,100%{{opacity:0}}}}
-@keyframes ok{{0%{{opacity:1}}22%{{opacity:0}}70%,100%{{opacity:1}}}}
-@keyframes pod{{0%{{stroke:{green};fill:{t["panel"]}}}22%{{stroke:{t["bad"]};fill:{t["badbg"]}}}70%,100%{{stroke:{green};fill:{t["panel"]}}}}}
-@keyframes cut{{0%{{stroke-dasharray:none;opacity:1}}42%{{stroke-dasharray:3 7;opacity:.7}}70%,100%{{stroke-dasharray:none;opacity:1}}}}
-@keyframes tob{{0%{{fill:{green};opacity:1}}22%{{fill:{t["bad"]};opacity:1}}42%{{opacity:0}}70%,100%{{fill:{green};opacity:1}}}}'''
-    svg.h = bar + 40
+    marks = []
+    if data.active:
+        marks.append((data.best.date, f'하루 최고 {data.best.count}회'))
+    # The calendar only reaches back a year. Once activity fills it, the true first
+    # contribution and lifetime totals are unknown, so those milestones are left out.
+    if data.active and (data.first - data.days[0].date).days > 14:
+        marks.append((data.first, '첫 기여'))
+        goals = [n * 10 ** e for e in range(2, 6) for n in (1, 5)]
+        running, passed = 0, []
+        for day in days:
+            before, running = running, running + day.count
+            passed += [(day.date, f'누적 {g:,}회') for g in goals if before < g <= running]
+        marks += passed[-3:]
+    # Right to left, each label takes the first row that is free, so none can overlap.
+    rows, placed = [], []
+    top = main + 46
+    for when, label in sorted(marks, key=lambda m: m[0], reverse=True):
+        x = where[when][0]
+        w = max(FACES['bold'].width(label, 17), FACES['text'].width(korean_day(when), 14))
+        left = min(x, width - w)
+        row = next((i for i, spans in enumerate(rows) if all(left + w + 16 < a or left > b + 16 for a, b in spans)), len(rows))
+        if row == len(rows):
+            rows.append([])
+        rows[row].append((left, left + w))
+        placed.append((x, left, w, top + row * 52, when, label))
+    for x, _, _, y, when, _ in placed:
+        svg.add(f'<path d="M{x:.1f} {main + 5}V{y - 18}" stroke="{t["soft"]}" stroke-width="1"/>'
+                f'<circle cx="{x:.1f}" cy="{where[when][1]:.1f}" r="{dot + 3:.1f}" fill="none" stroke="{t["ink"]}" stroke-width="1.5"/>')
+    for _, left, w, y, when, label in placed:
+        svg.rect(left - 4, y - 17, w + 8, 42, 'bg')
+        svg.text(left, y, label, 17, face='bold')
+        svg.text(left, y + 19, korean_day(when), 14, 'soft')
+    svg.h = top + max(len(rows), 1) * 52 - 18
     return svg
 
 
-PANELS = {'activity': activity_panel, 'profile': profile_panel, 'rhythm': rhythm_panel, 'incident': incident_panel}
+PANELS = {'activity': activity_panel, 'profile': profile_panel, 'rhythm': rhythm_panel, 'streaks': streaks_panel}
 
 
 def main():

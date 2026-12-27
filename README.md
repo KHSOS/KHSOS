@@ -26,8 +26,8 @@
 <br><br>
 
 <picture>
-  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./assets/incident-narrow-dark.svg">
-  <source media="(max-width: 600px)" srcset="./assets/incident-narrow-light.svg">
-  <source media="(prefers-color-scheme: dark)" srcset="./assets/incident-wide-dark.svg">
-  <img src="./assets/incident-wide-light.svg" width="100%" alt="요청이 로드 밸런서와 Kubernetes 서비스를 지나 파드로 가는 그림. 파드 하나가 멈추면 감지, 격리, 복구한다.">
+  <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./assets/streaks-narrow-dark.svg">
+  <source media="(max-width: 600px)" srcset="./assets/streaks-narrow-light.svg">
+  <source media="(prefers-color-scheme: dark)" srcset="./assets/streaks-wide-dark.svg">
+  <img src="./assets/streaks-wide-light.svg" width="100%" alt="연속으로 기여한 기간을 Git 가지로 그린 그래프. 첫 기여, 하루 최고, 누적 기여 이정표가 표시된다.">
 </picture>
