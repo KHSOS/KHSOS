@@ -29,5 +29,5 @@
   <source media="(max-width: 600px) and (prefers-color-scheme: dark)" srcset="./assets/streaks-narrow-dark.svg">
   <source media="(max-width: 600px)" srcset="./assets/streaks-narrow-light.svg">
   <source media="(prefers-color-scheme: dark)" srcset="./assets/streaks-wide-dark.svg">
-  <img src="./assets/streaks-wide-light.svg" width="100%" alt="빗자루를 탄 도트 마법사가 연속으로 기여한 기간을 Git 가지로 그린 그래프 위를 날아간다. 첫 기여, 하루 최고, 누적 기여 이정표가 표시된다.">
+  <img src="./assets/streaks-wide-light.svg" width="100%" alt="초록 비를 내리는 도트 구름이 연속으로 기여한 기간을 Git 가지로 그린 그래프 위를 떠다닌다. 첫 기여, 하루 최고, 누적 기여 이정표가 표시된다.">
 </picture>

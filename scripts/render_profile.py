@@ -343,61 +343,77 @@ def rhythm_panel(data, theme, narrow):
     return svg
 
 
-# Moru, an original cloud wizard. One character is one pixel; the cape has two frames.
-MORU = """
-.............hH
-............hHH
-...........hHHHH
-..........hHHHHH
-.........YYYYYYYY
-.......HHHHHHHHHHHH
-..........WSSSSS
-.........WWSSESS
-.........WWSSSSS
-..........RRRRR
-.........RRRRRRRSS
-.........RRRRRR..S
-TTTT.....RRRRRRR.S
-TTTTTTbBBBBBBBBBBBBBBBBB
-TTTT......RRRR
-..........KK
-.........KK
+# Mungge, an original cloud that rains contribution cells, and the small cloud that follows it.
+# One character is one pixel.
+MUNGGE = """
+........OOOOO...........
+......OOLLLLLOO.........
+.....OLLLLLLLLLOOOO.....
+....OLLLLLLLLLLLLLLO....
+..OOOLLLLLLLLLLLLLLLO...
+.OLLLLLLLLLLLLLLLLLLLOO.
+OLLLLLLELLLLLLLELLLLLLLO
+OLLLLLLELLLLLLLELLLLLLLO
+OLLLLPPLLLMLMLLLPPLLLLLO
+OLLLLLLLLLLMLLLLLLLLLLDO
+.ODDLLLLLLLLLLLLLLLLDDO.
+..OODDDDDDDDDDDDDDDDOO..
+....OOOOOOOOOOOOOOOO....
 """.strip('\n').split('\n')
-CAPES = ({9: (6, 4), 10: (3, 6), 11: (1, 7)}, {8: (3, 3), 9: (2, 7), 10: (4, 5)})
-MORU_INK = {'H': '#2bb8b9', 'h': '#1b8586', 'Y': '#f2c14e', 'W': '#c9d3e0', 'S': '#f0b98d', 'E': '#1f2328',
-            'R': '#6673d6', 'T': '#d9a441', 'B': '#9a6238', 'b': '#f2c14e', 'K': '#59493f'}
+LITTLE = """
+...OOOO.....
+..OLLLLOOO..
+.OLLLLLLLLO.
+OLLELLLELLLO
+OLLLLMLLLLDO
+.ODDDDDDDDO.
+..OOOOOOOO..
+""".strip('\n').split('\n')
+CLOUD_INK = {'O': '#4c8fcf', 'L': '#eaf4ff', 'D': '#b9d8f6', 'E': '#1f2d3d', 'M': '#1f2d3d', 'P': '#ff9fb2'}
 
 
-def moru(svg, path, unit):
-    """Fly the wizard along path, a list of (x, y) points, trailing contribution cells."""
-    pixel = lambda x, y, w, fill: (f'<rect x="{x * unit:g}" y="{y * unit:g}" width="{w * unit + .2:g}" '
-                                   f'height="{unit + .2:g}" fill="{fill}"/>')
-    body = ''
-    for y, row in enumerate(MORU):
+def pixel(x, y, w, unit, fill):
+    return (f'<rect x="{x * unit:g}" y="{y * unit:g}" width="{w * unit + .2:g}" height="{unit + .2:g}" '
+            f'fill="{fill}"/>')
+
+
+def sprite(rows, unit):
+    """Merge equal neighbours so a sprite stays a few dozen rects."""
+    out = ''
+    for y, row in enumerate(rows):
         x = 0
         while x < len(row):
             end = x
             while end < len(row) and row[end] == row[x]:
                 end += 1
             if row[x] != '.':
-                body += pixel(x, y, end - x, MORU_INK[row[x]])
+                out += pixel(x, y, end - x, unit, CLOUD_INK[row[x]])
             x = end
-    capes = ''.join(f'<g class="cape{i}">' + ''.join(pixel(x, y, w, '#f0803c') for y, (x, w) in cape.items()) + '</g>'
-                    for i, cape in enumerate(CAPES))
-    trail = ''.join(f'<rect class="spark" style="animation-delay:{-i * .23:.2f}s" x="{-(5 + i * 4.5) * unit:g}" '
-                    f'y="{(12 + (i * 5 % 4 - 1.5) * 1.4) * unit:g}" width="{size * unit:g}" height="{size * unit:g}" '
-                    f'rx="{unit * .4:g}" fill="{svg.t["ramp"][level]}"/>'
-                    for i, (size, level) in enumerate(((3, 4), (2.6, 3), (2.4, 4), (2, 3), (1.6, 2), (1.2, 2))))
-    dx, dy = 12 * unit, 17 * unit  # the point that follows the path is under the broom
-    spot = lambda point: f'translate({point[0] - dx:.1f}px,{point[1] - dy:.1f}px)'
+    return out
+
+
+def clouds(svg, path, unit):
+    """Float both clouds along path, a list of (x, y) points under the big cloud."""
+    eyes = [(x, y) for y, row in enumerate(MUNGGE) for x, c in enumerate(row) if c == 'E']
+    top = min(y for _, y in eyes)
+    blink = ''.join(pixel(x, y, 1, unit, CLOUD_INK['L']) for x, y in eyes if y == top)
+    blink += ''.join(pixel(x - 1, y, 3, unit, CLOUD_INK['E']) for x, y in eyes if y > top)
+    rain = ''.join(f'<rect class="drop" style="animation-delay:{-delay}s" x="{x * unit:g}" y="{13.6 * unit:g}" '
+                   f'width="{1.7 * unit:g}" height="{1.7 * unit:g}" rx="{unit * .3:g}" fill="{svg.t["ramp"][level]}"/>'
+                   for x, delay, level in ((5, 0, 4), (8, .9, 3), (11, .35, 4), (14, 1.3, 2), (17, .6, 3)))
+    spot = lambda point: f'translate({point[0] - 12 * unit:.1f}px,{point[1] - 13 * unit:.1f}px)'
     frames = ''.join(f'{i / (len(path) - 1) * 100:.2f}%{{transform:{spot(q)}}}' for i, q in enumerate(path))
     rest = path[round(len(path) * .72)]
-    svg.add(f'<g class="moru" style="transform:{spot(rest)}"><g class="bob">{trail}{capes}{body}</g></g>')
-    svg.css += (f'.moru{{animation:fly 15s linear infinite}}@keyframes fly{{{frames}}}'
-                f'.bob{{animation:bob .8s step-end infinite}}@keyframes bob{{50%{{transform:translateY({unit}px)}}}}'
-                '.cape1{opacity:0}.cape0{animation:cape0 .4s step-end infinite}.cape1{animation:cape1 .4s step-end infinite}'
-                '@keyframes cape0{0%{opacity:1}50%{opacity:0}}@keyframes cape1{0%{opacity:0}50%{opacity:1}}'
-                '.spark{animation:spark 1.4s steps(4) infinite}@keyframes spark{0%{opacity:1}100%{opacity:.1}}')
+    svg.add(f'<g class="float" shape-rendering="crispEdges" style="transform:{spot(rest)}">{rain}'
+            f'<g transform="translate({-17 * unit} {4 * unit})"><g class="bob late">{sprite(LITTLE, unit)}</g></g>'
+            f'<g class="bob">{sprite(MUNGGE, unit)}<g class="blink">{blink}</g></g></g>')
+    svg.css += (f'.float{{animation:float 24s linear infinite}}@keyframes float{{{frames}}}'
+                f'.bob{{animation:bob 1.6s step-end infinite}}.late{{animation-delay:-.8s}}'
+                f'@keyframes bob{{50%{{transform:translateY({unit}px)}}}}'
+                '.blink{opacity:0;animation:blink 4s step-end infinite}@keyframes blink{0%{opacity:0}94%{opacity:1}}'
+                f'.drop{{animation:drop 1.8s steps(9) infinite}}'
+                f'@keyframes drop{{0%{{transform:translateY(0);opacity:1}}70%{{opacity:1}}'
+                f'100%{{transform:translateY({11 * unit}px);opacity:0}}}}')
 
 
 def streaks_panel(data, theme, narrow):
@@ -482,7 +498,7 @@ def streaks_panel(data, theme, narrow):
         svg.rect(left - 4, y - 17, w + 8, 42, 'bg')
         svg.text(left, y, label, 17, face='bold')
         svg.text(left, y + 19, korean_day(when), 14, 'soft')
-    # The flight path clears every branch under the wizard, then is smoothed into a glide.
+    # The flight path clears every branch under the clouds, then is smoothed into a glide.
     points = 72
     margin = 45 * unit
     xs = [-margin + i / (points - 1) * (width + 2 * margin) for i in range(points)]
@@ -492,7 +508,7 @@ def streaks_panel(data, theme, narrow):
     clear = [max(near(clear, i, 2)) for i in range(points)]
     for _ in range(2):
         clear = [sum(near(clear, i, 2)) / len(near(clear, i, 2)) for i in range(points)]
-    moru(svg, [(x, main - 14 - c) for x, c in zip(xs, clear)], unit)
+    clouds(svg, [(x, main - 14 - 4 * unit - c) for x, c in zip(xs, clear)], unit)
     svg.h = top + max(len(rows), 1) * 52 - 18
     return svg
 
