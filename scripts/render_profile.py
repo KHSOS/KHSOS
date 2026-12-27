@@ -343,6 +343,63 @@ def rhythm_panel(data, theme, narrow):
     return svg
 
 
+# Moru, an original cloud wizard. One character is one pixel; the cape has two frames.
+MORU = """
+.............hH
+............hHH
+...........hHHHH
+..........hHHHHH
+.........YYYYYYYY
+.......HHHHHHHHHHHH
+..........WSSSSS
+.........WWSSESS
+.........WWSSSSS
+..........RRRRR
+.........RRRRRRRSS
+.........RRRRRR..S
+TTTT.....RRRRRRR.S
+TTTTTTbBBBBBBBBBBBBBBBBB
+TTTT......RRRR
+..........KK
+.........KK
+""".strip('\n').split('\n')
+CAPES = ({9: (6, 4), 10: (3, 6), 11: (1, 7)}, {8: (3, 3), 9: (2, 7), 10: (4, 5)})
+MORU_INK = {'H': '#2bb8b9', 'h': '#1b8586', 'Y': '#f2c14e', 'W': '#c9d3e0', 'S': '#f0b98d', 'E': '#1f2328',
+            'R': '#6673d6', 'T': '#d9a441', 'B': '#9a6238', 'b': '#f2c14e', 'K': '#59493f'}
+
+
+def moru(svg, path, unit):
+    """Fly the wizard along path, a list of (x, y) points, trailing contribution cells."""
+    pixel = lambda x, y, w, fill: (f'<rect x="{x * unit:g}" y="{y * unit:g}" width="{w * unit + .2:g}" '
+                                   f'height="{unit + .2:g}" fill="{fill}"/>')
+    body = ''
+    for y, row in enumerate(MORU):
+        x = 0
+        while x < len(row):
+            end = x
+            while end < len(row) and row[end] == row[x]:
+                end += 1
+            if row[x] != '.':
+                body += pixel(x, y, end - x, MORU_INK[row[x]])
+            x = end
+    capes = ''.join(f'<g class="cape{i}">' + ''.join(pixel(x, y, w, '#f0803c') for y, (x, w) in cape.items()) + '</g>'
+                    for i, cape in enumerate(CAPES))
+    trail = ''.join(f'<rect class="spark" style="animation-delay:{-i * .23:.2f}s" x="{-(5 + i * 4.5) * unit:g}" '
+                    f'y="{(12 + (i * 5 % 4 - 1.5) * 1.4) * unit:g}" width="{size * unit:g}" height="{size * unit:g}" '
+                    f'rx="{unit * .4:g}" fill="{svg.t["ramp"][level]}"/>'
+                    for i, (size, level) in enumerate(((3, 4), (2.6, 3), (2.4, 4), (2, 3), (1.6, 2), (1.2, 2))))
+    dx, dy = 12 * unit, 17 * unit  # the point that follows the path is under the broom
+    spot = lambda point: f'translate({point[0] - dx:.1f}px,{point[1] - dy:.1f}px)'
+    frames = ''.join(f'{i / (len(path) - 1) * 100:.2f}%{{transform:{spot(q)}}}' for i, q in enumerate(path))
+    rest = path[round(len(path) * .72)]
+    svg.add(f'<g class="moru" style="transform:{spot(rest)}"><g class="bob">{trail}{capes}{body}</g></g>')
+    svg.css += (f'.moru{{animation:fly 15s linear infinite}}@keyframes fly{{{frames}}}'
+                f'.bob{{animation:bob .8s step-end infinite}}@keyframes bob{{50%{{transform:translateY({unit}px)}}}}'
+                '.cape1{opacity:0}.cape0{animation:cape0 .4s step-end infinite}.cape1{animation:cape1 .4s step-end infinite}'
+                '@keyframes cape0{0%{opacity:1}50%{opacity:0}}@keyframes cape1{0%{opacity:0}50%{opacity:1}}'
+                '.spark{animation:spark 1.4s steps(4) infinite}@keyframes spark{0%{opacity:1}100%{opacity:.1}}')
+
+
 def streaks_panel(data, theme, narrow):
     """A git graph of real days: every run of consecutive days leaves the main line as a branch."""
     width = 440 if narrow else 880
@@ -355,7 +412,9 @@ def streaks_panel(data, theme, narrow):
     step = (width - 24) / max(len(days) - 1, 1)
     at = lambda i: 12 + i * step
     rise = 104 if narrow else 150
-    main = 64 + 62 + rise
+    unit = 2 if narrow else 3
+    main = 64 + 62 + rise + unit * 13
+    lifts = [0] * len(days)
     dot = max(1.3, min(5.5, step * .42))
     svg.add(f'<path d="M0 {main}H{width}" stroke="{t["line"]}" stroke-width="3" stroke-linecap="round"/>')
 
@@ -371,6 +430,7 @@ def streaks_panel(data, theme, narrow):
     for first, last in runs:
         length = last - first + 1
         lift = 0 if length < 2 else 16 + (rise - 16) * (length / max(data.longest, 2))
+        lifts[first:last + 1] = [lift] * length
         y = main - lift
         if lift:
             x0, x1, a, b = at(first - .9), at(last + .9), at(first), at(last)
@@ -422,6 +482,17 @@ def streaks_panel(data, theme, narrow):
         svg.rect(left - 4, y - 17, w + 8, 42, 'bg')
         svg.text(left, y, label, 17, face='bold')
         svg.text(left, y + 19, korean_day(when), 14, 'soft')
+    # The flight path clears every branch under the wizard, then is smoothed into a glide.
+    points = 72
+    margin = 45 * unit
+    xs = [-margin + i / (points - 1) * (width + 2 * margin) for i in range(points)]
+    reach = 13 * unit
+    clear = [max([lift for i, lift in enumerate(lifts) if abs(at(i) - x) < reach] or [0]) for x in xs]
+    near = lambda values, i, n: values[max(0, i - n):i + n + 1]
+    clear = [max(near(clear, i, 2)) for i in range(points)]
+    for _ in range(2):
+        clear = [sum(near(clear, i, 2)) / len(near(clear, i, 2)) for i in range(points)]
+    moru(svg, [(x, main - 14 - c) for x, c in zip(xs, clear)], unit)
     svg.h = top + max(len(rows), 1) * 52 - 18
     return svg
 
